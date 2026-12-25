@@ -36,11 +36,12 @@ If any check fails, the answer is **"I'm not sure"** and the reason, never a gue
 
 ```
  PDF ──► Extract ──────────► Locate (propose) ──────────► Verify (code) ──────► Answer / I'm not sure
-         PyMuPDF:            Claude reads the top pages     figure on cited page?
-         page text,          and returns structured JSON    unit stated on that page?
-         unit statements,    {page, printed figures,        arithmetic recomputed?
-         table cells + bbox  operation, unit}               per-share override justified?
-                             — or, with no API key, a
+         PyMuPDF:            Claude or Groq reads the top   figure on cited page?
+         page text,          pages (tables as row::col=val) unit stated on that page?
+         unit statements,    and returns structured JSON    figure in the row/column claimed?
+         table cells + bbox  {page, printed figures,        all the buckets the question needs?
+                             operation, unit}               arithmetic recomputed?
+                             — or, with no key, a           per-share override justified?
                              deterministic table engine
 ```
 
@@ -48,8 +49,10 @@ If any check fails, the answer is **"I'm not sure"** and the reason, never a gue
 - **Three proposers, one verifier.**
   - `claude`: [`claude_engine.py`](footnote/claude_engine.py) retrieves pages (BM25 + table hits), asks Claude (`claude-opus-5-6`) for a structured answer via `messages.parse` and a Pydantic schema. Server-side refusal fallbacks are enabled.
   - `table`: [`engine.py`](footnote/engine.py) matches question concepts against every extracted table row (label, section heading, caption, column, year, ageing bucket). It runs offline in milliseconds, and it's what the site uses when no key is set.
-  - `groq`: [`groq_engine.py`](footnote/groq_engine.py) does the same with an open-weight Llama model on Groq (JSON mode, schema-validated with Pydantic).
+  - `groq`: [`groq_engine.py`](footnote/groq_engine.py) does the same with an open-weight model on Groq (default `openai/gpt-oss-120b`) (JSON mode, schema-validated with Pydantic).
   - All of them go through the same `verify()`.
+- **Pages are given to the model as tables, not jumbled text.** Each extracted table row is rendered as
+  `row :: column = value`, so a model can't silently shift a figure into the next column.
 - **Indian number formats** are handled throughout: `1,13,667.82`, `(9,369.20)` for negatives, `-` for nil, output in lakh/crore grouping (`₹11,36,67,82,000` = `₹1,136.68 crore`).
 
 ## Test set and score
@@ -81,9 +84,32 @@ A pass needs the exact rupee value **and** a page where that figure is really pr
 **Read this score with care.** The table engine was developed against this same report, so 10/10 shows the
 pipeline works end to end. It doesn't show how well it generalises. Off-script questions I tried while building
 it (current vs non-current borrowings, total trade payables, consolidated revenue, headcount → refused) are
-answered correctly now, but expect misses on other reports' layouts. That's where the Claude engine comes in.
-The Claude path is implemented but **was not run for this build** (no API key on the build machine). Run
-`python eval/run_eval.py --engine claude` to score it.
+answered correctly now, but expect misses on other reports' layouts. That's where an LLM proposer comes in.
+
+### Scores by engine
+
+| Engine | Model | Score | Wrong answers shown as verified | Notes |
+|---|---|---|---|---|
+| `table` | none (offline) | **10/10** | 0 | Built against this report, so read as "pipeline works" |
+| `groq` | `openai/gpt-oss-20b` | **9/10** | **0** | All 10 answered by Groq. The miss (Q8) was the model saying it couldn't find the figure → "I'm not sure" |
+| `claude` | `claude-opus-5-6` | not run | – | Implemented; no Anthropic key on the build machine. `python eval/run_eval.py --engine claude` |
+
+### What the LLM got wrong, and the check that now catches it
+
+Running Groq against the test set surfaced two real failure modes. Both got past the first version of the verifier,
+because the numbers *were* printed on the cited page. Each now has its own check and a regression test that
+replays the model's actual answer:
+
+1. **Misaligned columns** (`gpt-oss-120b`). For "owed for more than a year" it took 2,965.08 as the ">3 years"
+   bucket. That figure is really in the "<1 year" column: the raw PDF text lists table cells one per line, and the
+   model lost track of which column was which. Fixes: pages now reach the model as `row :: column = value` lines,
+   and a new **`cell_alignment`** check requires every figure to sit in the row and column the model claims.
+2. **Reading the question too narrowly** (`gpt-oss-120b`). It answered "more than a year" with only the ">3 years"
+   bucket (₹16.16 lakh instead of ₹69.73 lakh). Fix: a **`question_scope`** check. When the question names an
+   ageing period, the answer must use exactly the buckets that period covers.
+
+Both now come out as "I'm not sure" instead of a confident wrong number. The second one shows something worth
+saying plainly: checking that a number is real isn't enough. Footnote also checks that it answers what was asked.
 
 ![Benchmark view](docs/benchmark.jpg)
 
@@ -109,13 +135,13 @@ export FOOTNOTE_MODEL=claude-opus-5-6     # default
 `FOOTNOTE_MODEL=claude-opus-5-5`. If Claude fails for any reason, Footnote falls back to the table engine and
 says so in the answer's `notes`.
 
-**Optional: use Groq (open-weight Llama) instead**
+**Optional: use Groq (open-weight models) instead**
 
 Create a file named `.env` in the project folder (it is gitignored and never committed):
 
 ```
 GROQ_API_KEY=your-key-here
-# GROQ_MODEL=llama-3.3-70b-versatile   (default)
+# GROQ_MODEL=openai/gpt-oss-120b   (default)
 ```
 
 With no Anthropic credentials, `auto` then uses Groq. Groq's answers go through exactly the same verifier.
@@ -196,9 +222,10 @@ the model's answer is allowed out, and if not, say "I'm not sure").
 - Text-layer PDFs only. Scanned pages would need OCR (`page.get_textpage_ocr()` in PyMuPDF) before indexing.
 - Answers rupee amounts. Counts, ratios, names and dates are refused on purpose.
 - The table engine depends on PyMuPDF's table detection. Borderless or unusual layouts can hide rows.
-- The verifier proves the number is printed on the cited page and the unit is stated there. It does not prove
-  the row is the right one for the question, so a wrong-row match can still come out "verified". The row and
-  column are always shown, and the page is highlighted, so a person can see it at a glance.
+- The verifier proves the number is on the cited page, the unit is stated there, the figure sits in the row and
+  column claimed, and (for ageing questions) the right buckets are used. It can't prove the engine picked the right
+  *line item* for a free-form question. That's why the row, column and highlighted page are always shown, so a
+  person can check it at a glance.
 - The sample filing is a public annual report, used here only to demonstrate the method.
 
 ---

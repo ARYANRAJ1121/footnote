@@ -34,7 +34,8 @@ def main() -> int:
         mark = "PASS" if r["passed"] else "FAIL"
         a = r["answer"]
         got = a["headline"] if a["status"] == "verified" else "I'm not sure"
-        print(f"  {mark}  {r['id']:<4} {r['question'][:62]:<62}  -> {got:<18} {r['detail']}")
+        tag = f"[{a['engine']}]" if a["engine"] != args.engine and args.engine != "auto" else ""
+        print(f"  {mark}  {r['id']:<4} {r['question'][:62]:<62}  -> {got:<18} {r['detail']} {tag}")
     used = sorted({r["answer"]["engine"] for r in report["results"]})
     print(f"\n  Score: {report['passed']}/{report['total']}  ({report['score']}%)   engine(s) that answered: {', '.join(used)}\n")
     if args.engine in ("claude", "groq") and args.engine not in used:

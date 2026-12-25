@@ -24,6 +24,7 @@ SYSTEM = """You read Indian company annual reports and answer one numeric questi
 
 Rules:
 - Each page starts with a marker like "=== PDF PAGE 182 (printed page 180) ===". `page` must be that PDF PAGE number.
+- Read figures from the "Tables extracted" lines, which pair each value with its row and column. Copy the row label and column header exactly as written there.
 - `value_text` must be copied character-for-character from the page (e.g. "3,079.90", "(9,369.20)"). Never compute, round or convert a number.
 - If the answer needs several printed figures added up (e.g. "more than a year" = the 1-2 years, 2-3 years and more-than-3-years ageing buckets), list each printed figure as a component and set operation to "sum". Do not add them yourself.
 - `unit` is the unit the PAGE states for that table (e.g. "(Amount in Rs. Lac)" -> "lakh", "₹ in crores" -> "crore"). Copy the statement into `unit_text_on_page`. Per-share figures (EPS, dividend per share, face value) are in plain rupees -> "rupees".
@@ -79,10 +80,31 @@ def _retrieve(idx: DocIndex, q: Query, k: int = 5) -> list[int]:
     return pages
 
 
-def _render(idx: DocIndex, n: int) -> str:
+def _render(idx: DocIndex, n: int, raw_limit: int | None = None) -> str:
+    """A page as the model sees it: unit statements, then every extracted table as
+    'row :: column = value' lines (so columns can't be misaligned), then the raw text."""
     p = idx.page(n)
     units = "; ".join(u["text"] for u in p.units) or "none found on this page"
-    return f"=== PDF PAGE {n} (printed page {p.label}, {p.section}) ===\nUnit statements on this page: {units}\n{p.text.strip()}\n"
+    tables: dict[int, dict[int, list]] = {}
+    for c in idx.cells:
+        if c.page == n:
+            tables.setdefault(c.table, {}).setdefault(c.row, []).append(c)
+    parts = []
+    for ti, rows in sorted(tables.items()):
+        first = next(iter(rows.values()))[0]
+        head = first.caption[:90] or "table"
+        lines = [f"[Table {ti + 1}: {head}]"]
+        for _, cells in sorted(rows.items()):
+            c0 = cells[0]
+            label = c0.row_label + (f"  (under: {c0.context.split(' > ')[-1]})" if c0.context else "")
+            lines.append(f"- {label} :: " + " | ".join(f"{c.col_header or 'value'} = {c.value_text}" for c in cells))
+        parts.append("\n".join(lines))
+    tables_txt = ("Tables extracted from this page (row :: column = value):\n" + "\n".join(parts) + "\n") if parts else ""
+    raw = p.text.strip()
+    if raw_limit is not None and parts and len(raw) > raw_limit:
+        raw = raw[:raw_limit] + " …[rest of page text omitted; its tables are listed above]"
+    return (f"=== PDF PAGE {n} (printed page {p.label}, {p.section}) ===\nUnit statements on this page: {units}\n"
+            f"{tables_txt}Raw page text:\n{raw}\n")
 
 
 def claude_engine(idx: DocIndex, q: Query) -> Proposal:

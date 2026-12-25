@@ -69,3 +69,38 @@ def test_wrong_page_is_rejected(idx):
 
 def test_unanswerable_says_unsure(idx):
     assert ask(idx, "What was the company's revenue from its Dubai operations?", engine="table").status == "unsure"
+
+
+def test_misaligned_column_is_rejected(idx):
+    # Real failure seen from an LLM: 2,965.08 is the "Less than 1 year" figure, claimed as "More than 3 years".
+    p = Proposal(engine="groq", answerable=True, page=182, unit="lakh", operation="sum", components=[
+        Component("7.70", "Total outstanding dues of creditors other than MSME", "1-2 years"),
+        Component("16.16", "Total outstanding dues of creditors other than MSME", "2-3 years"),
+        Component("2,965.08", "Total outstanding dues of creditors other than MSME", "More than 3 years"),
+    ])
+    checks, _ = verify(idx, p)
+    assert not next(c for c in checks if c.name == "cell_alignment").passed
+
+
+def test_correct_columns_pass_alignment(idx):
+    p = Proposal(engine="groq", answerable=True, page=182, unit="lakh", operation="sum", components=[
+        Component("45.87", "Total", "1-2 years"),
+        Component("7.70", "Total", "2-3 years"),
+        Component("16.16", "Total", "More than 3 years"),
+    ])
+    checks, total = verify(idx, p)
+    assert all(c.passed for c in checks) and str(total) == "69.73"
+
+
+def test_question_scope_rejects_partial_bucket(idx):
+    # Real failure seen from an LLM: "more than a year" answered with only the ">3 years" bucket.
+    from footnote.engine import scope_check
+    from footnote.query import parse_query
+    q = parse_query("How much is owed to suppliers for more than a year?")
+    partial = Proposal(engine="groq", answerable=True, page=182, unit="lakh",
+                       components=[Component("16.16", "Total", "More than 3 years")])
+    assert not scope_check(idx, q, partial).passed
+    full = Proposal(engine="groq", answerable=True, page=182, unit="lakh", operation="sum", components=[
+        Component("45.87", "Total", "1-2 years"), Component("7.70", "Total", "2-3 years"),
+        Component("16.16", "Total", "More than 3 years")])
+    assert scope_check(idx, q, full).passed

@@ -51,7 +51,7 @@ class AskBody(BaseModel):
 def health() -> dict:
     eng = default_engine()
     model = {"claude": os.environ.get("FOOTNOTE_MODEL", "claude-opus-5-6"),
-             "groq": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")}.get(eng)
+             "groq": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")}.get(eng)
     return {"ok": True, "claude": claude_available(), "groq": groq_available(),
             "default_engine": eng, "model": model, "documents": len(library.docs)}
 

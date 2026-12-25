@@ -277,6 +277,42 @@ def _bbox_for(idx: DocIndex, page: int, value_text: str, label: str) -> list[flo
     return best
 
 
+def _norm_tokens(s: str) -> set[str]:
+    s = s.lower().replace("–", "-")
+    s = re.sub(r"(\d)\s*-\s*(\d)", r"\1to\2", s)          # "1-2 years" -> "1to2"
+    return {t.rstrip("s") for t in re.findall(r"[a-z]+|\d+(?:to\d+)?", s)} - {"", "the", "of", "for", "from", "a"}
+
+
+_KEY_WORDS = {"less", "more", "total", "noncurrent", "current", "disputed", "msme", "other"}
+
+
+def _column_agrees(claimed: str, actual: str, period: int | None) -> bool:
+    """Does the column the model named match the column the figure actually sits in?"""
+    a_raw = re.sub(r"non[\s-]*current", "noncurrent", actual.lower())
+    c_raw = re.sub(r"non[\s-]*current", "noncurrent", claimed.lower())
+    a, c = _norm_tokens(a_raw), _norm_tokens(c_raw)
+    if not c:
+        return True
+    years = {t for t in c if re.fullmatch(r"20\d\d", t)}
+    if years and not (years & a) and not (period and str(period) in years):
+        return False
+    nums = {t for t in c if re.fullmatch(r"\d+(?:to\d+)?", t) and not re.fullmatch(r"20\d\d", t)}
+    if not nums <= a:
+        return False
+    for w in _KEY_WORDS:
+        if (w in c) != (w in a) and (w in c or w in {"less", "more"}):
+            return False
+    return True
+
+
+def _row_agrees(claimed: str, cell) -> bool:
+    c = set(terms(claimed))
+    if not c or claimed.lower().startswith("total"):
+        return True
+    have = set(terms(cell.row_label + " " + cell.context + " " + cell.caption))
+    return len(c & have) / len(c) >= 0.5
+
+
 def verify(idx: DocIndex, p: Proposal) -> tuple[list[Check], Decimal | None]:
     checks: list[Check] = []
     if not p.page or p.page < 1 or p.page > idx.page_count:
@@ -324,7 +360,26 @@ def verify(idx: DocIndex, p: Proposal) -> tuple[list[Check], Decimal | None]:
         checks.append(Check("unit_stated", True,
                             f"Page {p.page} states \"{txt}\" → 1 printed unit = ₹{group_indian(MULTIPLIERS[p.unit])}."))
 
-    # 3. arithmetic is done here, never by the model
+    # 3. each figure sits in the row/column the engine says it does (catches misaligned columns)
+    cell_problems, checked = [], 0
+    for comp in p.components:
+        v = parse_number(comp.value_text)
+        if v is None or v == 0:
+            continue
+        cands = [c for c in idx.cells if c.page == p.page and parse_number(c.value_text) == v]
+        if not cands:
+            continue          # figure is in running text, not an indexed table: nothing to align against
+        checked += 1
+        if not any(_column_agrees(comp.column, c.col_header, c.period) and _row_agrees(comp.row_label, c) for c in cands):
+            where = "; ".join(f"row '{c.row_label[:40]}', column '{c.col_header[-40:]}'" for c in cands[:2])
+            cell_problems.append(f"{comp.value_text} was claimed under column '{comp.column[-40:]}', but on the page it sits at {where}")
+    if cell_problems:
+        checks.append(Check("cell_alignment", False, " ".join(cell_problems) + "."))
+    elif checked:
+        checks.append(Check("cell_alignment", True,
+                            f"Each figure sits in the row and column claimed ({checked} checked against the extracted table)."))
+
+    # 4. arithmetic is done here, never by the model
     total: Decimal | None = None
     if values and len(values) == len(p.components):
         if p.operation == "sum":
@@ -374,6 +429,33 @@ def default_engine() -> str:
     return "table"
 
 
+def scope_check(idx: DocIndex, q: Query, p: Proposal) -> Check | None:
+    """Question-aware check: if the question names an ageing period ("more than a year"), the answer
+    must use exactly the bucket columns that period covers in that table, no fewer and no more."""
+    if not q.bucket or not p.page or not p.components:
+        return None
+    rx = BUCKET_COLUMNS[q.bucket]
+    page_buckets = {c.col_header for c in idx.cells if c.page == p.page and ANY_BUCKET_HEADER.search(c.col_header)}
+    if not page_buckets:
+        return Check("question_scope", False,
+                     f"The question asks about '{BUCKET_LABEL[q.bucket]}', but page {p.page} has no ageing table.")
+    needed = {h for h in page_buckets if rx.search(h)}
+    used = {c.column for c in p.components}
+    def covers(h: str) -> bool:
+        return any(_column_agrees(u_, h, None) for u_ in used)
+    missing = sorted(h.split(" payment ")[-1] for h in needed if not covers(h))
+    extra = sorted(u_ for u_ in used if not any(_column_agrees(u_, h, None) for h in needed))
+    if missing or extra:
+        bits = []
+        if missing:
+            bits.append(f"leaves out {', '.join(missing)}")
+        if extra:
+            bits.append(f"includes {', '.join(extra)}")
+        return Check("question_scope", False,
+                     f"'{BUCKET_LABEL[q.bucket]}' needs exactly {len(needed)} bucket(s); the answer " + " and ".join(bits) + ".")
+    return Check("question_scope", True, f"Uses exactly the buckets that '{BUCKET_LABEL[q.bucket]}' covers.")
+
+
 def ask(idx: DocIndex, question: str, engine: str = "auto") -> Answer:
     t0 = time.time()
     q = parse_query(question)
@@ -389,7 +471,8 @@ def ask(idx: DocIndex, question: str, engine: str = "auto") -> Answer:
                 from .groq_engine import groq_engine as llm
             proposal = llm(idx, q)
         except Exception as e:  # network, auth, rate limit, schema: fall back, and say so
-            notes.append(f"{chosen.title()} engine unavailable ({type(e).__name__}: {str(e)[:120]}); used the table engine instead.")
+            detail = re.sub(r"org_[A-Za-z0-9]+", "org_x", str(e))[:320]
+            notes.append(f"{chosen.title()} engine unavailable ({type(e).__name__}: {detail}); used the table engine instead.")
     if proposal is None:
         proposal = table_engine(idx, q)
 
@@ -406,6 +489,9 @@ def ask(idx: DocIndex, question: str, engine: str = "auto") -> Answer:
             comp.bbox = _bbox_for(idx, proposal.page, comp.value_text, comp.row_label)
 
     checks, total = verify(idx, proposal)
+    sc = scope_check(idx, q, proposal)
+    if sc:
+        checks.append(sc)
     page = idx.page(proposal.page) if proposal.page and 0 < proposal.page <= idx.page_count else None
     common = dict(
         page=proposal.page, page_label=page.label if page else None,
