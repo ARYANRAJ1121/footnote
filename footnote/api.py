@@ -26,12 +26,15 @@ from starlette.routing import Mount
 from .engine import ask, claude_available, default_engine, groq_available
 from .evaluate import run as run_eval
 from .mcp_tools import server as mcp_server, use_library
-from .store import ROOT, Library
+from .store import ROOT, SERVERLESS, Library
 
 WEB = ROOT / "web"
 QUESTIONS = ROOT / "eval" / "questions.json"
-MAX_UPLOAD = 60 * 1024 * 1024
-PUBLIC = os.environ.get("FOOTNOTE_PUBLIC", "").lower() in ("1", "true", "yes")
+# Vercel rejects request bodies over 4.5 MB before they reach the app
+MAX_UPLOAD = int(4.4 * 1024 * 1024) if SERVERLESS else 60 * 1024 * 1024
+PUBLIC = SERVERLESS or os.environ.get("FOOTNOTE_PUBLIC", "").lower() in ("1", "true", "yes")
+if PUBLIC:
+    os.environ.setdefault("GROQ_MAX_WAIT", "20")   # visitors shouldn't wait minutes on a rate limit
 LLM_PER_HOUR = int(os.environ.get("FOOTNOTE_LLM_PER_HOUR", "20"))
 _llm_calls: dict[str, deque] = defaultdict(deque)
 _llm_lock = threading.Lock()
@@ -81,7 +84,8 @@ def health() -> dict:
     model = {"claude": os.environ.get("FOOTNOTE_MODEL", "claude-opus-5-6"),
              "groq": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")}.get(eng)
     return {"ok": True, "claude": claude_available(), "groq": groq_available(),
-            "default_engine": eng, "model": model, "documents": len(library.docs)}
+            "default_engine": eng, "model": model, "documents": len(library.docs),
+            "public": PUBLIC, "max_upload_mb": round(MAX_UPLOAD / 1024 / 1024, 1)}
 
 
 @app.get("/api/documents")
@@ -93,7 +97,9 @@ def documents() -> list[dict]:
 async def upload(file: UploadFile = File(...)) -> dict:
     data = await file.read()
     if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "PDF is larger than 60 MB.")
+        mb = round(MAX_UPLOAD / 1024 / 1024, 1)
+        raise HTTPException(413, f"PDF is larger than {mb} MB, the limit on this server."
+                            + (" Run Footnote locally for full-size annual reports." if SERVERLESS else ""))
     if not data.startswith(b"%PDF"):
         raise HTTPException(415, "That file is not a PDF.")
     did = library.add_upload(file.filename or "filing.pdf", data)

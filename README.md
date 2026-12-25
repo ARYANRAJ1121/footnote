@@ -116,7 +116,7 @@ saying plainly: checking that a number is real isn't enough. Footnote also check
 ## Run it
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app + pytest
 uvicorn footnote.api:app --port 8000      # open http://localhost:8000
 ```
 

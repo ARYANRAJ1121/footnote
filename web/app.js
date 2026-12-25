@@ -209,6 +209,12 @@ $$(".seg button").forEach((b) => b.addEventListener("click", () => {
 $("#fileInput").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   if (!f) return;
+  const maxMb = state.health?.max_upload_mb;
+  if (maxMb && f.size > maxMb * 1024 * 1024) {   // the host would reject it before it reaches the app
+    toast(`This demo accepts PDFs up to ${maxMb} MB. Run Footnote locally for full-size annual reports.`);
+    e.target.value = "";
+    return;
+  }
   const fd = new FormData();
   fd.append("file", f);
   toast(`Uploading ${f.name}…`);
