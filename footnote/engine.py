@@ -353,10 +353,25 @@ def claude_available() -> bool:
     """Claude proposes answers when credentials are configured (or FOOTNOTE_ENGINE=claude,
     e.g. after `ant auth login`, which the SDK picks up without an env var)."""
     forced = os.environ.get("FOOTNOTE_ENGINE", "").lower()
-    if forced == "table":
+    if forced in ("table", "groq"):
         return False
     return forced == "claude" or bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
                                       or os.environ.get("ANTHROPIC_PROFILE"))
+
+
+def groq_available() -> bool:
+    forced = os.environ.get("FOOTNOTE_ENGINE", "").lower()
+    if forced in ("table", "claude"):
+        return False
+    return bool(os.environ.get("GROQ_API_KEY"))
+
+
+def default_engine() -> str:
+    if claude_available():
+        return "claude"
+    if groq_available():
+        return "groq"
+    return "table"
 
 
 def ask(idx: DocIndex, question: str, engine: str = "auto") -> Answer:
@@ -364,14 +379,17 @@ def ask(idx: DocIndex, question: str, engine: str = "auto") -> Answer:
     q = parse_query(question)
     notes: list[str] = []
 
-    use_claude = engine == "claude" or (engine == "auto" and claude_available())
+    chosen = default_engine() if engine == "auto" else engine
     proposal: Proposal | None = None
-    if use_claude:
+    if chosen in ("claude", "groq"):
         try:
-            from .claude_engine import claude_engine
-            proposal = claude_engine(idx, q)
-        except Exception as e:  # network, auth, schema: fall back, and say so
-            notes.append(f"Claude engine unavailable ({type(e).__name__}: {str(e)[:120]}); used the table engine instead.")
+            if chosen == "claude":
+                from .claude_engine import claude_engine as llm
+            else:
+                from .groq_engine import groq_engine as llm
+            proposal = llm(idx, q)
+        except Exception as e:  # network, auth, rate limit, schema: fall back, and say so
+            notes.append(f"{chosen.title()} engine unavailable ({type(e).__name__}: {str(e)[:120]}); used the table engine instead.")
     if proposal is None:
         proposal = table_engine(idx, q)
 

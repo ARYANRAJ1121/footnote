@@ -25,11 +25,13 @@ async function boot() {
   try {
     state.health = await api("/api/health");
     const pill = $("#enginePill");
-    pill.classList.add(state.health.claude ? "claude" : "table");
-    $("#engineText").textContent = state.health.claude ? `Claude · ${state.health.model}` : "Table engine · offline";
-    pill.title = state.health.claude
-      ? "Claude proposes answers as structured JSON; code verifies them."
-      : "No ANTHROPIC_API_KEY set: the deterministic table engine proposes answers; code verifies them.";
+    const eng = state.health.default_engine;
+    pill.classList.add(eng === "table" ? "table" : "claude");
+    $("#engineText").textContent = eng === "claude" ? `Claude · ${state.health.model}`
+      : eng === "groq" ? `Groq · ${state.health.model}` : "Table engine · offline";
+    pill.title = eng === "table"
+      ? "No LLM key set: the deterministic table engine proposes answers; code verifies them."
+      : "The LLM proposes answers as structured JSON; code verifies every figure and does the maths.";
   } catch {
     $("#engineText").textContent = "API offline";
   }
@@ -197,8 +199,9 @@ $("#zoomBtn").addEventListener("click", () => {
 $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); ask(); });
 $("#docSelect").addEventListener("change", (e) => { state.docId = e.target.value; showDocStatus(); });
 $$(".seg button").forEach((b) => b.addEventListener("click", () => {
-  if (b.dataset.engine === "claude" && state.health && !state.health.claude) {
-    toast("No ANTHROPIC_API_KEY on the server — Claude requests will fall back to the table engine.");
+  const need = { claude: "claude", groq: "groq" }[b.dataset.engine];
+  if (need && state.health && !state.health[need]) {
+    toast(`No ${need === "claude" ? "ANTHROPIC_API_KEY" : "GROQ_API_KEY"} on the server — requests will fall back to the table engine.`);
   }
   $$(".seg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
   state.engine = b.dataset.engine;

@@ -6,3 +6,4 @@ pydantic>=2.13
 anthropic>=2.25
 mcp>=2.4,<3
 pytest>=9.1
+groq>=0.37

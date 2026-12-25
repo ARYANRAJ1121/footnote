@@ -45,10 +45,11 @@ If any check fails, the answer is **"I'm not sure"** and the reason, never a gue
 ```
 
 - **The proposer never does arithmetic or unit conversion.** It only points at printed numbers. All maths happens in [`footnote/units.py`](footnote/units.py) and [`footnote/engine.py`](footnote/engine.py) with `Decimal`.
-- **Two proposers, one verifier.**
+- **Three proposers, one verifier.**
   - `claude`: [`claude_engine.py`](footnote/claude_engine.py) retrieves pages (BM25 + table hits), asks Claude (`claude-opus-5-6`) for a structured answer via `messages.parse` and a Pydantic schema. Server-side refusal fallbacks are enabled.
   - `table`: [`engine.py`](footnote/engine.py) matches question concepts against every extracted table row (label, section heading, caption, column, year, ageing bucket). It runs offline in milliseconds, and it's what the site uses when no key is set.
-  - Both go through the same `verify()`.
+  - `groq`: [`groq_engine.py`](footnote/groq_engine.py) does the same with an open-weight Llama model on Groq (JSON mode, schema-validated with Pydantic).
+  - All of them go through the same `verify()`.
 - **Indian number formats** are handled throughout: `1,13,667.82`, `(9,369.20)` for negatives, `-` for nil, output in lakh/crore grouping (`₹11,36,67,82,000` = `₹1,136.68 crore`).
 
 ## Test set and score
@@ -107,6 +108,19 @@ export FOOTNOTE_MODEL=claude-opus-5-6     # default
 `claude-opus-5-6` needs an organisation with 30-day data retention. Under zero data retention, set
 `FOOTNOTE_MODEL=claude-opus-5-5`. If Claude fails for any reason, Footnote falls back to the table engine and
 says so in the answer's `notes`.
+
+**Optional: use Groq (open-weight Llama) instead**
+
+Create a file named `.env` in the project folder (it is gitignored and never committed):
+
+```
+GROQ_API_KEY=your-key-here
+# GROQ_MODEL=llama-3.3-70b-versatile   (default)
+```
+
+With no Anthropic credentials, `auto` then uses Groq. Groq's answers go through exactly the same verifier.
+Score it with `python eval/run_eval.py --engine groq`. The runner warns and exits non-zero if the engine you
+asked for fell back to the table engine, so a fallback can't pass for a model score.
 
 **Tests**
 

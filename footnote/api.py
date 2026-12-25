@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.routing import Mount
 
-from .engine import ask, claude_available
+from .engine import ask, claude_available, default_engine, groq_available
 from .evaluate import run as run_eval
 from .mcp_tools import server as mcp_server, use_library
 from .store import ROOT, Library
@@ -44,15 +44,16 @@ app = FastAPI(title="Footnote", version="1.0", lifespan=lifespan,
 class AskBody(BaseModel):
     question: str = Field(min_length=3, max_length=400)
     document_id: str | None = None
-    engine: str = Field(default="auto", pattern="^(auto|table|claude)$")
+    engine: str = Field(default="auto", pattern="^(auto|table|claude|groq)$")
 
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "claude": claude_available(),
-            "model": os.environ.get("FOOTNOTE_MODEL", "claude-opus-5-6") if claude_available() else None,
-            "default_engine": "claude" if claude_available() else "table",
-            "documents": len(library.docs)}
+    eng = default_engine()
+    model = {"claude": os.environ.get("FOOTNOTE_MODEL", "claude-opus-5-6"),
+             "groq": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")}.get(eng)
+    return {"ok": True, "claude": claude_available(), "groq": groq_available(),
+            "default_engine": eng, "model": model, "documents": len(library.docs)}
 
 
 @app.get("/api/documents")
@@ -125,7 +126,7 @@ def eval_endpoint(engine: str = "table") -> dict:
     if idx is None:
         raise HTTPException(503, "Sample filing not indexed yet")
     t0 = time.time()
-    report = run_eval(idx, QUESTIONS, engine=engine if engine in ("auto", "table", "claude") else "table")
+    report = run_eval(idx, QUESTIONS, engine=engine if engine in ("auto", "table", "claude", "groq") else "table")
     report["seconds"] = round(time.time() - t0, 2)
     return report
 
