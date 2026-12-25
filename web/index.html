@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Footnote — answers from annual reports, with proof</title>
+<meta name="description" content="Ask an annual report one question. Get the figure, the page it came from and the unit, converted correctly and checked against the page, or an honest “I’m not sure”." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101311'/%3E%3Ctext x='15' y='45' font-family='Georgia,serif' font-size='38' fill='%23F4EFE6'%3EF%3C/text%3E%3Ctext x='39' y='28' font-family='Georgia,serif' font-size='20' fill='%23F2C14E'%3E1%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="Footnote home">Footnote<sup>1</sup></a>
+  <nav class="links">
+    <a href="#ask">Ask</a>
+    <a href="#why">Why</a>
+    <a href="#how">How it works</a>
+    <a href="#bench">Benchmark</a>
+    <a href="#api">API &amp; MCP</a>
+  </nav>
+  <div class="engine-pill" id="enginePill" title="Which engine proposes answers"><span class="dot"></span><span id="engineText">Connecting…</span></div>
+</header>
+
+<main id="top">
+  <!-- ------------------------------------------------------------------ hero -->
+  <section class="hero">
+    <p class="eyebrow">Filing reader · Indian annual reports</p>
+    <h1>Every number,<br /><em>with its footnote.</em></h1>
+    <p class="lede">Ask an annual report one question. Footnote returns the figure, the page it came from and the unit
+      it was printed in, converted to rupees in code and checked against the page. If the check fails, it says
+      <span class="unsure-word">“I’m not sure”</span> instead of guessing.</p>
+    <div class="hero-proof">
+      <div class="proof-chip"><span>15.05</span><i>printed in a table headed</i><b>“₹ in lakhs”</b></div>
+      <div class="proof-arrow">→</div>
+      <div class="proof-chip strong"><span>₹15,05,000</span><i>not</i><s>₹15.05</s></div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------------- ask -->
+  <section class="ask" id="ask">
+    <div class="console">
+      <div class="console-head">
+        <label class="doc-picker">
+          <span class="label">Filing</span>
+          <select id="docSelect" aria-label="Choose a filing"></select>
+        </label>
+        <label class="upload" title="Upload any annual report PDF">
+          <input type="file" id="fileInput" accept="application/pdf" hidden />
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Upload PDF</span>
+        </label>
+        <div class="seg" role="radiogroup" aria-label="Engine">
+          <button data-engine="auto" class="on" role="radio" aria-checked="true">Auto</button>
+          <button data-engine="claude" role="radio" aria-checked="false">Claude</button>
+          <button data-engine="table" role="radio" aria-checked="false">Table</button>
+        </div>
+      </div>
+      <div class="doc-status" id="docStatus" hidden></div>
+      <form class="ask-form" id="askForm" autocomplete="off">
+        <input id="question" type="text" placeholder="How much is owed to suppliers for more than a year?" aria-label="Your question" maxlength="400" />
+        <button type="submit" id="askBtn"><span>Ask</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <article class="answer" id="answerCard"></article>
+      <figure class="viewer" id="viewer">
+        <figcaption class="viewer-bar">
+          <span id="viewerTitle">Cited page</span>
+          <span class="viewer-actions">
+            <button id="prevPage" aria-label="Previous page">‹</button>
+            <button id="nextPage" aria-label="Next page">›</button>
+            <button id="zoomBtn">Zoom</button>
+          </span>
+        </figcaption>
+        <div class="sheet-wrap" id="sheetWrap">
+          <div class="sheet" id="sheet">
+            <img id="pageImg" alt="Cited page of the annual report" />
+            <div class="marks" id="marks"></div>
+            <div class="sheet-loading" id="sheetLoading"><span></span></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+
+    <div class="empty" id="empty">
+      <div class="empty-figure">
+        <div class="ghost-line w60"></div><div class="ghost-line w40"></div>
+        <div class="ghost-row"><span></span><span></span><span class="hl"></span></div>
+        <div class="ghost-row"><span></span><span></span><span></span></div>
+        <div class="ghost-row"><span></span><span></span><span></span></div>
+      </div>
+      <p>Pick a question above. The answer arrives with its page, highlighted.</p>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------------- why -->
+  <section class="why" id="why">
+    <h2 class="section-title">Three ways AI gets filings wrong.<br /><em>Footnote checks for each one.</em></h2>
+    <div class="cards3">
+      <article class="card">
+        <div class="card-num">01</div>
+        <h3>Misread units</h3>
+        <p>Tables say “₹ in lakhs” once, at the top. Models drop it. Footnote reads the unit statement that governs
+          the table, converts in code, and knows per-share rows are in plain rupees even on a lakhs page.</p>
+        <div class="mini-eq"><span>12.17</span> on a “Rs. Lac” page → <b>₹12.17</b> EPS</div>
+      </article>
+      <article class="card">
+        <div class="card-num">02</div>
+        <h3>Made-up numbers</h3>
+        <p>Every figure has to appear in the text of the page it cites, character for character. If it isn’t there,
+          the answer is rejected, whichever engine proposed it.</p>
+        <div class="mini-eq"><span>4,321.00</span> not on p.182 → <b class="u">I’m not sure</b></div>
+      </article>
+      <article class="card">
+        <div class="card-num">03</div>
+        <h3>No proof</h3>
+        <p>Answers come with the PDF page, the printed page label, the row and column, the unit statement and every
+          check that ran, plus the page itself with the figure highlighted.</p>
+        <div class="mini-eq">p.182 · row “Total” · col “2-3 years”</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------------- how -->
+  <section class="how" id="how">
+    <h2 class="section-title">Propose, then verify.<br /><em>Only code does the maths.</em></h2>
+    <ol class="pipeline">
+      <li><span class="step">Extract</span><p>PyMuPDF pulls page text, unit statements and every table cell, each with its page, row, column and position.</p></li>
+      <li><span class="step">Locate</span><p>Claude reads the most relevant pages and returns structured JSON: printed figures, page, unit. With no API key, a table engine matches rows and columns instead.</p></li>
+      <li><span class="step">Verify</span><p>Code checks each figure is on the cited page, the unit is stated there, and recomputes any sum. The proposer never converts or adds anything.</p></li>
+      <li><span class="step">Answer or abstain</span><p>All checks pass: the figure in rupees, with proof. Any check fails: “I’m not sure”, plus the reason.</p></li>
+    </ol>
+  </section>
+
+  <!-- ----------------------------------------------------------------- bench -->
+  <section class="bench" id="bench">
+    <div class="bench-head">
+      <div>
+        <h2 class="section-title">Ten questions,<br /><em>checked by hand.</em></h2>
+        <p class="muted">Arvind SmartSpaces Ltd, Annual Report 2023-24 (300 pages). Answers were read off the PDF by hand,
+          including one trap for units and one question the report can’t answer.</p>
+      </div>
+      <div class="score">
+        <svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="52" class="track" /><circle cx="60" cy="60" r="52" class="fill" id="ringFill" /></svg>
+        <div class="score-text"><b id="scoreNum">–</b><span id="scoreSub">not run yet</span></div>
+        <button class="btn" id="runBench">Run the test set</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="bench-table" id="benchTable">
+      <thead><tr><th>#</th><th>Question</th><th>Expected</th><th>Footnote</th><th>Page</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <!-- ------------------------------------------------------------------- api -->
+  <section class="api" id="api">
+    <h2 class="section-title">One endpoint. One MCP tool.<br /><em>Any assistant can ask.</em></h2>
+    <div class="tabs" role="tablist">
+      <button class="on" data-tab="curl">HTTP</button>
+      <button data-tab="py">Python</button>
+      <button data-tab="mcp">MCP · Claude Code</button>
+      <button data-tab="json">MCP · config</button>
+    </div>
+    <div class="code" id="codeBox">
+      <button class="copy" id="copyBtn">Copy</button>
+      <pre><code id="codeText"></code></pre>
+    </div>
+    <div class="api-notes">
+      <div><b>POST /api/ask</b><span>question, document_id?, engine? → figure, page, unit, conversion, checks</span></div>
+      <div><b>MCP tools</b><span>ask_filing(question, document_id?) · list_filings()</span></div>
+      <div><b>Transport</b><span>stdio (<code>mcp_server.py</code>) or Streamable HTTP at <code>/mcp</code></span></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="brand small">Footnote<sup>1</sup></span>
+  <span class="muted">Built with PyMuPDF, FastAPI, Claude and MCP. Sample filing: public annual report of Arvind SmartSpaces Ltd (NSE: ARVSMART).</span>
+  <span class="muted">¹ Numbers without a page are just opinions.</span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

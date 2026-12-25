@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+.claude/
+.DS_Store
+Thumbs.db
+
+# uploaded filings and their indexes stay local; only the sample ships with the repo
+data/pdfs/*
+!data/pdfs/arvind-smartspaces-ar-2023-24.pdf
+data/index/*
+!data/index/arvind-smartspaces-ar-2023-24-87019f4a26.json

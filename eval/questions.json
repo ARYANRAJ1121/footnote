@@ -1,0 +1,142 @@
+{
+  "document": "data/pdfs/arvind-smartspaces-ar-2023-24.pdf",
+  "title": "Arvind SmartSpaces Limited — Annual Report 2023-24",
+  "source": "https://www.arvindsmartspaces.com/wp-content/uploads/2024/06/ASL-Annual-Report-2023-24.pdf",
+  "note": "Every answer was read off the PDF by hand. 'pages' lists every PDF page where that exact figure is printed (found by search, then eyeballed). Printed page = PDF page - 2. Standalone figures, FY ended 31 March 2024 unless the question says otherwise.",
+  "questions": [
+    {
+      "id": "Q1",
+      "question": "How much is owed to suppliers for more than a year?",
+      "expect": "verified",
+      "printed": "45.87 + 7.70 + 16.16 = 69.73",
+      "unit": "lakh",
+      "rupees": "6973000",
+      "pages": [
+        182
+      ],
+      "why": "Trade payables ageing (Note 15): 1-2 yrs 45.87 + 2-3 yrs 7.70 + >3 yrs 16.16, '(Amount in Rs. Lac)'. 69.73 lakh = Rs 69,73,000, not Rs 69.73."
+    },
+    {
+      "id": "Q2",
+      "question": "How much is owed to micro and small enterprises (MSME)?",
+      "expect": "verified",
+      "printed": "45.09",
+      "unit": "lakh",
+      "rupees": "4509000",
+      "pages": [
+        154,
+        182,
+        184
+      ],
+      "why": "Total outstanding dues of micro and small enterprises, 31 Mar 2024."
+    },
+    {
+      "id": "Q3",
+      "question": "What was revenue from contracts with customers in 2023-24?",
+      "expect": "verified",
+      "printed": "15,077.87",
+      "unit": "lakh",
+      "rupees": "1507787000",
+      "pages": [
+        55,
+        61,
+        155,
+        185
+      ],
+      "why": "Standalone statement of profit and loss."
+    },
+    {
+      "id": "Q4",
+      "question": "What was the net profit for the year 2023-24?",
+      "expect": "verified",
+      "printed": "5,513.34",
+      "unit": "lakh",
+      "rupees": "551334000",
+      "pages": [
+        55,
+        61,
+        155,
+        158,
+        180,
+        191
+      ],
+      "why": "Standalone statement of profit and loss, 'Net Profit for the year'."
+    },
+    {
+      "id": "Q5",
+      "question": "What are total assets as at March 31, 2024?",
+      "expect": "verified",
+      "printed": "1,13,667.82",
+      "unit": "lakh",
+      "rupees": "11366782000",
+      "pages": [
+        154
+      ],
+      "why": "Indian digit grouping: 1,13,667.82 lakh = Rs 1,136.68 crore."
+    },
+    {
+      "id": "Q6",
+      "question": "What were cash and cash equivalents as at March 31, 2024?",
+      "expect": "verified",
+      "printed": "3,892.16",
+      "unit": "lakh",
+      "rupees": "389216000",
+      "pages": [
+        154,
+        157,
+        177,
+        196,
+        197
+      ],
+      "why": "Standalone balance sheet, current financial assets."
+    },
+    {
+      "id": "Q7",
+      "question": "What were employee benefit expenses in 2022-23?",
+      "expect": "verified",
+      "printed": "1,875.54",
+      "unit": "lakh",
+      "rupees": "187554000",
+      "pages": [
+        155,
+        186
+      ],
+      "why": "Prior-year column. Tests that the year in the question picks the column."
+    },
+    {
+      "id": "Q8",
+      "question": "How much did the company hold as advances from customers at March 31, 2024?",
+      "expect": "verified",
+      "printed": "40,655.63",
+      "unit": "lakh",
+      "rupees": "4065563000",
+      "pages": [
+        184,
+        209
+      ],
+      "why": "Note 18 other current liabilities."
+    },
+    {
+      "id": "Q9",
+      "question": "What was basic earnings per share for 2023-24?",
+      "expect": "verified",
+      "printed": "12.17",
+      "unit": "rupees",
+      "rupees": "12.17",
+      "pages": [
+        55,
+        98,
+        155,
+        191
+      ],
+      "why": "Unit trap: the page says 'Amount in Rs. Lac' but EPS is in plain rupees. Rs 12.17, not Rs 12.17 lakh."
+    },
+    {
+      "id": "Q10",
+      "question": "What was the company's revenue from its Dubai operations?",
+      "expect": "unsure",
+      "pages": [],
+      "why": "Not in the filing. The right answer is 'I'm not sure', not a made-up number."
+    }
+  ]
+}
