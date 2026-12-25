@@ -247,7 +247,7 @@ $("#runBench").addEventListener("click", async () => {
       ask();
     }));
     $("#scoreNum").textContent = `${r.passed}/${r.total}`;
-    $("#scoreSub").textContent = `${r.score}% · ${r.seconds}s · ${r.results[0].answer.engine} engine`;
+    $("#scoreSub").textContent = `${r.score}% · ${r.seconds}s · ${r.results[0].answer.engine} engine` + (r.note ? ` (${r.note})` : "");
     $("#ringFill").style.strokeDashoffset = 327 * (1 - r.passed / r.total);
     $("#ringFill").style.stroke = r.passed === r.total ? "var(--green)" : "var(--amber)";
   } catch (e) {

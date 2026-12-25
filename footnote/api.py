@@ -1,17 +1,23 @@
 """HTTP API + MCP endpoint + the web app, in one process.
 
     uvicorn footnote.api:app --port 8000
+
+Public deployments: set FOOTNOTE_PUBLIC=1. The benchmark then runs on the offline table engine
+(one click would otherwise spend ~60k LLM tokens), and each visitor gets FOOTNOTE_LLM_PER_HOUR
+LLM answers per hour (default 20) before falling back to the table engine.
 """
 from __future__ import annotations
 
 import os
+import threading
 import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
 import pymupdf
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -25,6 +31,28 @@ from .store import ROOT, Library
 WEB = ROOT / "web"
 QUESTIONS = ROOT / "eval" / "questions.json"
 MAX_UPLOAD = 60 * 1024 * 1024
+PUBLIC = os.environ.get("FOOTNOTE_PUBLIC", "").lower() in ("1", "true", "yes")
+LLM_PER_HOUR = int(os.environ.get("FOOTNOTE_LLM_PER_HOUR", "20"))
+_llm_calls: dict[str, deque] = defaultdict(deque)
+_llm_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
+
+
+def _llm_allowed(ip: str) -> bool:
+    """Sliding one-hour window per visitor, so a public demo can't drain a free LLM quota."""
+    now = time.time()
+    with _llm_lock:
+        q = _llm_calls[ip]
+        while q and now - q[0] > 3600:
+            q.popleft()
+        if len(q) >= LLM_PER_HOUR:
+            return False
+        q.append(now)
+        return True
 
 library = Library()
 use_library(library)
@@ -110,14 +138,21 @@ def page_meta(doc_id: str, n: int) -> dict:
 
 
 @app.post("/api/ask")
-def ask_endpoint(body: AskBody) -> dict:
+def ask_endpoint(body: AskBody, request: Request) -> dict:
     idx = library.get(body.document_id)
     if idx is None:
         job = library.jobs.get(body.document_id or "", {})
         if job.get("status") == "indexing":
             raise HTTPException(409, f"Still indexing this filing ({int(job['progress'] * 100)}%).")
         raise HTTPException(404, "Unknown document")
-    return ask(idx, body.question, engine=body.engine).to_dict()
+    engine, note = body.engine, None
+    if PUBLIC and (engine if engine != "auto" else default_engine()) != "table" and not _llm_allowed(_client_ip(request)):
+        engine, note = "table", (f"This public demo allows {LLM_PER_HOUR} LLM answers per visitor per hour; "
+                                 "this one came from the offline table engine (same verifier).")
+    out = ask(idx, body.question, engine=engine).to_dict()
+    if note:
+        out["notes"] = [note] + list(out.get("notes") or [])
+    return out
 
 
 @app.get("/api/eval")
@@ -126,8 +161,13 @@ def eval_endpoint(engine: str = "table") -> dict:
     if idx is None:
         raise HTTPException(503, "Sample filing not indexed yet")
     t0 = time.time()
-    report = run_eval(idx, QUESTIONS, engine=engine if engine in ("auto", "table", "claude", "groq") else "table")
+    engine = engine if engine in ("auto", "table", "claude", "groq") else "table"
+    note = None
+    if PUBLIC and engine != "table":
+        engine, note = "table", "public demo: benchmark runs on the offline engine; LLM scores are in the README"
+    report = run_eval(idx, QUESTIONS, engine=engine)
     report["seconds"] = round(time.time() - t0, 2)
+    report["note"] = note
     return report
 
 

@@ -1,0 +1,16 @@
+# One-click deploy on Render: New + -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: footnote
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn footnote.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: FOOTNOTE_PUBLIC
+        value: "1"
+      - key: GROQ_API_KEY
+        sync: false        # Render asks you for the value; it is never stored in the repo
